@@ -102,7 +102,7 @@ def send_feishu(card):
     # 应用「胖猫」优先（用户 2026-09-05 指定）：复用 feishu-notify.sh --card（同一条契约，content 必须是字符串化 JSON）
     if env("FEISHU_APP_ID") and env("FEISHU_APP_SECRET"):
         if not env("FEISHU_RECEIVE_ID"):
-            sys.exit("FEISHU_RECEIVE_ID 未配置：日报含节点 IP，只能发到只有你本人的会话（feishu-notify.sh --list-chats 取 chat_id）")
+            sys.exit("FEISHU_RECEIVE_ID 未配置（feishu-notify.sh --list-chats 取 chat_id，并设 FEISHU_RECEIVE_ID_TYPE=chat_id）。日报含节点 IP，只配给受信任的会话——脚本不校验收件人")
         import tempfile
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
             json.dump(card, f, ensure_ascii=False); tmp = f.name

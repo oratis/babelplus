@@ -13,12 +13,22 @@
 #   2. hysteria2 QUIC，udp:443，salamander 混淆，自签证书（客户端 skip-cert-verify）
 #   可选：SS-2022（给 SS_PASSWORD 才装）、cloudflared（给 CF_TUNNEL_TOKEN 才装）
 #
+# 每台必须给的非机密参数（不在 .secrets.env，取自 fleet.json）：
+#   AUTO_REBOOT_TIME  内核更新自动重启时刻，UTC HH:MM = fleet.json .nodes[].auto_reboot_utc，
+#                     写进 /etc/apt/apt.conf.d/52fleet-auto-reboot。**没有默认值**：各台必须错开
+#                     （jp 19:05 / hk 19:15 / sg 19:25 / us 19:45 UTC = 北京 03:05–03:45），
+#                     给默认值等于让新节点和某台老节点同一分钟重启。新节点挑一个空档先写进 fleet.json。
+# 版本钉（可覆盖）：XRAY_VER（默认 v26.3.27）、HY2_VER（默认 v2.14.0），格式 vX.Y.Z；空值同样落回默认，
+#   没有「装上游最新」的开关 —— 要升级就改这里的默认值、走评审，全队同一版本。
+#   只在节点上还没有对应二进制时生效：重跑本脚本**不会**升降级已装的 xray / hysteria，自检只报差异。
+#
 # 本机用法：
 #   set -a; source infra/fleet/.secrets.env; set +a
 #   {
 #     for v in SG_REALITY_UUID SG_REALITY_PRIVATE SG_REALITY_SHORTID SG_REALITY_SNI SG_HY2_PASSWORD SG_HY2_OBFS_PASSWORD SG_HY2_SNI; do
 #       printf 'export %s=%q\n' "${v#SG_}" "${!v:?缺少 $v}"
 #     done
+#     printf 'export AUTO_REBOOT_TIME=%q\n' "$(jq -r '.nodes[] | select(.host == "vpn-sg") | .auto_reboot_utc // empty' infra/fleet/fleet.json)"
 #     cat infra/fleet/setup-vpn-node.sh
 #   } | gcloud compute ssh vpn-sg --project=oratis-491316 --zone=asia-southeast1-a --tunnel-through-iap --command='sudo bash -s'
 #
@@ -33,6 +43,11 @@ export DEBIAN_FRONTEND=noninteractive
 SS_PORT="${SS_PORT:-48882}"; SS_PASSWORD="${SS_PASSWORD:-}"
 CF_TUNNEL_TOKEN="${CF_TUNNEL_TOKEN:-}"; CDN_UUID="${CDN_UUID:-}"; CDN_WS_PATH="${CDN_WS_PATH:-}"; CDN_WS_PORT="${CDN_WS_PORT:-8080}"
 XRAY_VER="${XRAY_VER:-v26.3.27}"   # 2026-11-19 钉版：v26.11.9 的 REALITY 与 mihomo 1.19.34 客户端认证不通过（vpn-hk 实测），全队统一 v26.3.27；换版本就传 XRAY_VER=vX.Y.Z
+HY2_VER="${HY2_VER:-v2.14.0}"      # 2026-12-03 钉版：此前装上游最新，全队并存 jp v2.10.0 / sg v2.12.2 / hk v2.14.0；钉 hk 那版（最新、与现行订阅实测可用）。换版本就传 HY2_VER=vX.Y.Z
+: "${AUTO_REBOOT_TIME:?缺少 AUTO_REBOOT_TIME（UTC HH:MM，取 fleet.json .nodes[].auto_reboot_utc；各台错开，见文件头）}"
+if ! [[ "$AUTO_REBOOT_TIME" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
+  echo "AUTO_REBOOT_TIME 必须是 UTC 的 HH:MM（如 19:05），得到 '$AUTO_REBOOT_TIME'" >&2; exit 1
+fi
 
 say() { printf '\n=== %s\n' "$*"; }
 
@@ -56,6 +71,17 @@ say "[2/7] 基础包"
 apt-get update -qq
 apt-get install -y -qq curl jq openssl unattended-upgrades ca-certificates >/dev/null
 dpkg-reconfigure -f noninteractive unattended-upgrades
+# 内核更新自动重启（内容与 vpn-jp 线上那份逐字一致）。2026-12-03 巡检：本脚本此前不装这个文件，
+# vpn-hk 的 6.1.0-57 内核 11-29 装好后一直停在 reboot-required，永远不会生效。
+# Automatic-Reboot-Time 交给 shutdown 按本机时区解释；GCP 镜像默认 UTC，不是就报出来。
+tee /etc/apt/apt.conf.d/52fleet-auto-reboot >/dev/null <<APT
+// fleet: kernel updates take effect automatically, staggered per node (UTC)
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "${AUTO_REBOOT_TIME}";
+APT
+apt-config dump | grep -E 'Automatic-Reboot(-WithUsers|-Time)? '
+if [ "$(date +%Z)" != "UTC" ]; then echo "⚠️ 本机时区是 $(date +%Z) 不是 UTC：重启会落在本地 ${AUTO_REBOOT_TIME}，不是 fleet.json 里的 UTC 时刻"; fi
 
 say "[3/7] xray（官方安装脚本）+ REALITY 配置"
 if ! command -v xray >/dev/null; then
@@ -66,6 +92,8 @@ if ! command -v xray >/dev/null; then
   fi
 fi
 xray version | head -1
+XRAY_HAVE="v$(xray version 2>/dev/null | awk 'NR == 1 { v = $2 } END { print v }')"
+if [ "$XRAY_HAVE" != "$XRAY_VER" ]; then echo "⚠️ 已装 xray ${XRAY_HAVE} ≠ 钉版 ${XRAY_VER}：本脚本不替换已装的二进制，统一版本另行处理"; fi
 mkdir -p /usr/local/etc/xray
 CDN_INBOUND=""
 if [ -n "$CDN_UUID" ] && [ -n "$CDN_WS_PATH" ]; then
@@ -100,11 +128,13 @@ printf '[Service]\nUser=xray\nGroup=xray\n' > /etc/systemd/system/xray.service.d
 xray run -test -config /usr/local/etc/xray/config.json >/dev/null
 systemctl daemon-reload && systemctl enable --now xray >/dev/null && systemctl restart xray
 
-say "[4/7] hysteria2（官方安装脚本）+ 自签证书 + salamander"
+say "[4/7] hysteria2（官方安装脚本，钉 ${HY2_VER}）+ 自签证书 + salamander"
 if ! command -v hysteria >/dev/null; then
-  bash <(curl -fsSL https://get.hy2.sh/) >/dev/null
+  bash <(curl -fsSL https://get.hy2.sh/) --version "$HY2_VER" >/dev/null
 fi
-hysteria version | head -2
+HY2_HAVE="$(hysteria version 2>/dev/null | awk -F'\t' '$1 == "Version:" { v = $2 } END { print v }')"
+echo "hysteria ${HY2_HAVE:-?}"
+if [ "$HY2_HAVE" != "$HY2_VER" ]; then echo "⚠️ 已装 hysteria ${HY2_HAVE:-?} ≠ 钉版 ${HY2_VER}：本脚本不替换已装的二进制，统一版本另行处理"; fi
 mkdir -p /etc/hysteria
 id hysteria >/dev/null 2>&1 || useradd --system --home-dir /var/lib/hysteria --create-home --shell /usr/sbin/nologin hysteria
 if [ ! -s /etc/hysteria/server.key ]; then
