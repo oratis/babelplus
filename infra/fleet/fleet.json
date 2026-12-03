@@ -300,7 +300,7 @@
     "worker_cron_utc": "37 0 * * *",
     "node_timer_utc": "*-*-* *:30:00",
     "_note": "节点每小时 :30 上报，23:30 UTC 那次为 daily；Worker 00:37 UTC（08:37 CST）发日报，避开整点/半点（飞书文档建议）",
-    "_recipient": "用户本人私聊（open_id，2026-09-05 由 feishu-notify.sh --whoami 按手机号反查取得；值只在 .secrets.env 与 Worker secret）。首条真实日报 2026-09-05 15:53 CST 发送成功（code 0）"
+    "_recipient": "2026-12-03 起：飞书群「VPN客服」（chat_id，用户当日要求；Worker secret FEISHU_RECEIVE_ID / FEISHU_RECEIVE_ID_TYPE 同日换好，值不进仓库）。日报含节点 IP，群成员都看得到；代码不校验收件会话。此前：用户本人私聊（open_id，2026-09-05 由 feishu-notify.sh --whoami 按手机号反查取得），首条真实日报 2026-09-05 15:53 CST 发送成功（code 0）"
   },
   "devices": [
     {

@@ -58,7 +58,7 @@ set -a; source infra/fleet/.secrets.env; set +a
 | `ADMIN_TOKEN` | `daily-report.py`、Worker `/admin/*` | 已 `wrangler secret put` |
 | `FLEET_INGEST_URL` | `healthcheck-install.sh`、`daily-report.py` | `https://sub.telloria.com`（D5）。三台节点的 `/etc/fleet/healthcheck.env` 已于 2026-09-05 重装到这个地址 |
 | `FEISHU_APP_ID` / `FEISHU_APP_SECRET` | Worker（`wrangler secret put`，已放）、`feishu-notify.sh`、`daily-report.py --send` | 应用「胖猫」，用户 2026-09-05 指定为主通道。⚠️ Secret 在对话中明文出现过，稳定后重置 |
-| `FEISHU_RECEIVE_ID` / `FEISHU_RECEIVE_ID_TYPE` | Worker（已放）、`daily-report.py --send` | ✅ 用户本人 `open_id`（`--whoami` 按手机号反查）；私聊，不进任何群 |
+| `FEISHU_RECEIVE_ID` / `FEISHU_RECEIVE_ID_TYPE` | Worker（已放）、`daily-report.py --send` | ✅ 2026-12-03 起（用户当日要求）：飞书群「VPN客服」的 `chat_id`，`FEISHU_RECEIVE_ID_TYPE=chat_id`，Worker secret 已同日换好；值不进仓库。⚠️ 日报卡片含节点 IP，群成员都看得到，代码不校验收件会话。此前（2026-09-05 起）是用户本人 `open_id`（`--whoami` 按手机号反查）私聊 |
 | `FEISHU_WEBHOOK_URL` / `FEISHU_WEBHOOK_SECRET` | 备选通道 | 不配也行 |
 
 ---
