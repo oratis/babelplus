@@ -37,7 +37,7 @@
 | `healthcheck-install.sh` | 本机执行：IAP SSH + stdin 把上一项装成 systemd timer（每小时 :30 UTC，23:30 为 daily） | ✅ 三台已装 |
 | `daily-report.py` | 本机侧：`--preview` / `--send`（从 Worker 取卡片或 `--source nodes` 本地渲染兜底；发送走应用「胖猫」，复用 `feishu-notify.sh --card`） | 🔶 `--preview` 走 Worker 路径已验；`--send` 的本机路径未跑（首条是经 Worker `/admin/report/send` 发的） |
 | `create-vpn-node.sh` | 建自用队节点（`infra/node/create-node.sh` 的 `vpn-` 变体，显式层级） | ✅ 第一次真实执行建成 `vpn-sg`（[evidence](../../docs/evidence/fleet-node-provision-vpn-sg-20260905/)） |
-| `setup-vpn-node.sh` | 装机：xray REALITY + Hysteria2（salamander、自签、bing 伪装）、sysctl、unattended-upgrades、SSH 加固 | ✅ 在 `vpn-sg` 上跑过（结果见 as-built §2.1） |
+| `setup-vpn-node.sh` | 装机：xray REALITY + Hysteria2（salamander、自签、bing 伪装）、sysctl、unattended-upgrades + 内核更新错峰自动重启（必填 `AUTO_REBOOT_TIME` = `fleet.json` 的 `auto_reboot_utc`）、SSH 加固；钉版 `XRAY_VER` v26.3.27 / `HY2_VER` v2.14.0 | ✅ 在 `vpn-sg` 上跑过（结果见 as-built §2.1）；🔶 2026-12-03 补的自动重启与 Hysteria 钉版尚未在新节点上跑过 |
 | `feishu-notify.sh` + `_py/` | 飞书**应用**出口（只读自检 / 列会话 / 反查 open_id / 发文本 / 发卡片） | ✅ 用应用「胖猫」实测 `--bot-info`、`--list-chats`（16 个群）、`--whoami`（按手机号反查到用户 open_id；按企业邮箱查不到 user_id）；本机发送路径未跑 |
 | `fleet.example.json` | ~~模板~~ | ❌ 已删（D7 之后 `fleet.json` 本身入库，模板没有存在的理由） |
 
