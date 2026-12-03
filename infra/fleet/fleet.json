@@ -272,7 +272,7 @@
           "sort": 10
         }
       ],
-      "_note": "2026-10-08 在 Proxy_Skill 为 fengrongcheng 新建的独享节点；2026-10-10 用户要求仅纳入 fleet 日报。独立 VPC/网络标签、无服务账号；保留现状。Xray 为 warning 日志，闲置/零日志不构成封锁证据。公网 IP 采样为服务器出口，不代表目标 Mac mini 全链路验证。2026-11-27 18:05 CST 换 IP：35.213.130.41（vpn-fengrongcheng-sg-ip，已摘下、仍 RESERVED 计费，待确认无设备使用后释放）→ 34.2.31.22（vpn-fengrongcheng-sg-ip-20261127）。换 IP 前一小时旧地址仍有来自国内移动 / 联通出口的成功连接（xray 日志），11-20 起约一周无连接的主因在客户端：Clash TUN 的 4 条手动 route-address 让本机报 network is unreachable，用户侧移除后恢复。那一周日报始终绿（邻居回打在境外、idle_block_check=false），唯一信号是 443 est 0。"
+      "_note": "2026-10-08 在 Proxy_Skill 为 fengrongcheng 新建的独享节点；2026-10-10 用户要求仅纳入 fleet 日报。独立 VPC/网络标签、无服务账号；保留现状。Xray 为 warning 日志，闲置/零日志不构成封锁证据。公网 IP 采样为服务器出口，不代表目标 Mac mini 全链路验证。2026-11-27 18:05 CST 换 IP：35.213.130.41（vpn-fengrongcheng-sg-ip，已摘下、仍 RESERVED 计费，待确认无设备使用后释放）→ 34.2.31.22（vpn-fengrongcheng-sg-ip-20261127）。换 IP 前一小时旧地址仍有来自国内移动 / 联通出口的成功连接（xray 日志），11-20 起约一周无连接的主因在客户端：Clash TUN 的 4 条手动 route-address 让本机报 network is unreachable，用户侧移除后恢复。那一周日报始终绿（邻居回打在境外、idle_block_check=false），唯一信号是 443 est 0。 2026-12-03：旧地址 vpn-fengrongcheng-sg-ip（35.213.130.41）已释放；同日 KV fleet 副本已按 34.2.31.22 重新发布（此前 KV 副本还缺 vpn-hk，#52 之后没重发过）。"
     }
   ],
   "deferred": [
