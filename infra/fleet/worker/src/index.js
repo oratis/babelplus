@@ -307,9 +307,11 @@ async function runReport(env, opts = {}) {
   if (opts.send) {
     // 投递通道二选一：应用（胖猫，tenant_access_token + im/v1/messages，用户 2026-09-05 指定）优先；
     // 自定义机器人 webhook 作为备选。两者都没配就只落 report/last，不报错也不静默——error 字段写明。
+    // 收件会话只由 FEISHU_RECEIVE_ID / FEISHU_RECEIVE_ID_TYPE 两个 secret 决定，代码不校验是不是私聊。
+    // 2026-12-03 起用户把日报改发到飞书群「VPN客服」（chat_id）；此前是用户本人 open_id 私聊。
     if (env.FEISHU_APP_ID && env.FEISHU_APP_SECRET) {
       if (!env.FEISHU_RECEIVE_ID) {
-        result.error = "FEISHU_RECEIVE_ID 未配置：日报含节点 IP，只能发到只有用户本人的会话（wrangler secret put）";
+        result.error = "FEISHU_RECEIVE_ID 未配置（wrangler secret put，类型配 FEISHU_RECEIVE_ID_TYPE）。日报含节点 IP，只配给受信任的会话——代码不校验收件人";
       } else {
         const r = await sendFeishuCardViaApp(env, report.card);
         result.channel = "app"; result.sent = r.ok; result.status = r.status; result.body = r.body;

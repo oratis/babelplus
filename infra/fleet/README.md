@@ -37,7 +37,7 @@
 | `healthcheck-install.sh` | 本机执行：IAP SSH + stdin 把上一项装成 systemd timer（每小时 :30 UTC，23:30 为 daily） | ✅ 三台已装 |
 | `daily-report.py` | 本机侧：`--preview` / `--send`（从 Worker 取卡片或 `--source nodes` 本地渲染兜底；发送走应用「胖猫」，复用 `feishu-notify.sh --card`） | 🔶 `--preview` 走 Worker 路径已验；`--send` 的本机路径未跑（首条是经 Worker `/admin/report/send` 发的） |
 | `create-vpn-node.sh` | 建自用队节点（`infra/node/create-node.sh` 的 `vpn-` 变体，显式层级） | ✅ 第一次真实执行建成 `vpn-sg`（[evidence](../../docs/evidence/fleet-node-provision-vpn-sg-20260905/)） |
-| `setup-vpn-node.sh` | 装机：xray REALITY + Hysteria2（salamander、自签、bing 伪装）、sysctl、unattended-upgrades、SSH 加固 | ✅ 在 `vpn-sg` 上跑过（结果见 as-built §2.1） |
+| `setup-vpn-node.sh` | 装机：xray REALITY + Hysteria2（salamander、自签、bing 伪装）、sysctl、unattended-upgrades + 内核更新错峰自动重启（必填 `AUTO_REBOOT_TIME` = `fleet.json` 的 `auto_reboot_utc`）、SSH 加固；钉版 `XRAY_VER` v26.3.27 / `HY2_VER` v2.14.0 | ✅ 在 `vpn-sg` 上跑过（结果见 as-built §2.1）；🔶 2026-12-03 补的自动重启与 Hysteria 钉版尚未在新节点上跑过 |
 | `feishu-notify.sh` + `_py/` | 飞书**应用**出口（只读自检 / 列会话 / 反查 open_id / 发文本 / 发卡片） | ✅ 用应用「胖猫」实测 `--bot-info`、`--list-chats`（16 个群）、`--whoami`（按手机号反查到用户 open_id；按企业邮箱查不到 user_id）；本机发送路径未跑 |
 | `fleet.example.json` | ~~模板~~ | ❌ 已删（D7 之后 `fleet.json` 本身入库，模板没有存在的理由） |
 
@@ -58,7 +58,7 @@ set -a; source infra/fleet/.secrets.env; set +a
 | `ADMIN_TOKEN` | `daily-report.py`、Worker `/admin/*` | 已 `wrangler secret put` |
 | `FLEET_INGEST_URL` | `healthcheck-install.sh`、`daily-report.py` | `https://sub.telloria.com`（D5）。三台节点的 `/etc/fleet/healthcheck.env` 已于 2026-09-05 重装到这个地址 |
 | `FEISHU_APP_ID` / `FEISHU_APP_SECRET` | Worker（`wrangler secret put`，已放）、`feishu-notify.sh`、`daily-report.py --send` | 应用「胖猫」，用户 2026-09-05 指定为主通道。⚠️ Secret 在对话中明文出现过，稳定后重置 |
-| `FEISHU_RECEIVE_ID` / `FEISHU_RECEIVE_ID_TYPE` | Worker（已放）、`daily-report.py --send` | ✅ 用户本人 `open_id`（`--whoami` 按手机号反查）；私聊，不进任何群 |
+| `FEISHU_RECEIVE_ID` / `FEISHU_RECEIVE_ID_TYPE` | Worker（已放）、`daily-report.py --send` | ✅ 2026-12-03 起（用户当日要求）：飞书群「VPN客服」的 `chat_id`，`FEISHU_RECEIVE_ID_TYPE=chat_id`，Worker secret 已同日换好；值不进仓库。⚠️ 日报卡片含节点 IP，群成员都看得到，代码不校验收件会话。此前（2026-09-05 起）是用户本人 `open_id`（`--whoami` 按手机号反查）私聊 |
 | `FEISHU_WEBHOOK_URL` / `FEISHU_WEBHOOK_SECRET` | 备选通道 | 不配也行 |
 
 ---
@@ -120,7 +120,7 @@ curl -H "Authorization: Bearer $ADMIN_TOKEN" "$FLEET_INGEST_URL/admin/usage"   #
 日报待办「三台有内核更新待重启」（6.1.0-53 已装、跑 -52，积压约 3 周）。本次处理：
 
 - **逐台重启**：`vpn-sg`（用户手动）→ `vpn-us`（09:19 CST，45 s 回来）→ `vpn-jp`（09:21 CST，60 s 回来）。每台验收 boot_id 变、`reboot-required` 消失、unit 全 active、443 在听、互探全通，并手动触发一次 healthcheck；Worker `/admin/report` 已无待办。
-- **自动重启**：三台开 unattended-upgrades `Automatic-Reboot`，时刻取 `fleet.json nodes[].auto_reboot_utc`，错峰 20 min（jp 19:05 / sg 19:25 / us 19:45 UTC ≈ 03:05–03:45 CST），不再同时掉线。`setup-vpn-node.sh` 接收 `AUTO_REBOOT_UTC` 对新节点生效。
+- **自动重启**：三台开 unattended-upgrades `Automatic-Reboot`，时刻取 `fleet.json nodes[].auto_reboot_utc`，错峰 20 min（jp 19:05 / sg 19:25 / us 19:45 UTC ≈ 03:05–03:45 CST），不再同时掉线。新节点由 `setup-vpn-node.sh` 的必填参数 `AUTO_REBOOT_TIME` 装上（#56 起；本条维护原先加的可选 `AUTO_REBOOT_UTC` 已被它取代）。
 - **vpn-jp swap**：e2-micro 4 服务 ~100 连接，内存 87%、可用 146 MiB、无 swap。已加 1 GiB `/swapfile` + `vm.swappiness=10`（与 vpn-us 一致）；`setup-vpn-node.sh` 同步加兜底。
 - **exim4**：绑 `::1` 失败写 paniclog，cron 每天 00:00 报 ALERT（vpn-us）。三台 `dc_local_interfaces` 改为只听 `127.0.0.1`，paniclog 清空。
 - **apt**：三台 google-guest-agent / osconfig / oslogin / cloud-cli 升到最新（unattended-upgrades 只管 Debian 源，这些会继续落后，靠例行维护补）。
