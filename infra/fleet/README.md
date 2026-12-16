@@ -37,7 +37,7 @@
 | `healthcheck-install.sh` | 本机执行：IAP SSH + stdin 把上一项装成 systemd timer（每小时 :30 UTC，23:30 为 daily） | ✅ 三台已装 |
 | `daily-report.py` | 本机侧：`--preview` / `--send`（从 Worker 取卡片或 `--source nodes` 本地渲染兜底；发送走应用「胖猫」，复用 `feishu-notify.sh --card`） | 🔶 `--preview` 走 Worker 路径已验；`--send` 的本机路径未跑（首条是经 Worker `/admin/report/send` 发的） |
 | `create-vpn-node.sh` | 建自用队节点（`infra/node/create-node.sh` 的 `vpn-` 变体，显式层级） | ✅ 第一次真实执行建成 `vpn-sg`（[evidence](../../docs/evidence/fleet-node-provision-vpn-sg-20260905/)） |
-| `setup-vpn-node.sh` | 装机：xray REALITY + Hysteria2（salamander、自签、bing 伪装）、sysctl、unattended-upgrades、SSH 加固 | ✅ 在 `vpn-sg` 上跑过（结果见 as-built §2.1） |
+| `setup-vpn-node.sh` | 装机：xray REALITY + Hysteria2（salamander、自签、bing 伪装）、sysctl、unattended-upgrades + 内核更新错峰自动重启（必填 `AUTO_REBOOT_TIME` = `fleet.json` 的 `auto_reboot_utc`）、SSH 加固；钉版 `XRAY_VER` v26.3.27 / `HY2_VER` v2.14.0 | ✅ 在 `vpn-sg` 上跑过（结果见 as-built §2.1）；🔶 2026-12-03 补的自动重启与 Hysteria 钉版尚未在新节点上跑过 |
 | `feishu-notify.sh` + `_py/` | 飞书**应用**出口（只读自检 / 列会话 / 反查 open_id / 发文本 / 发卡片） | ✅ 用应用「胖猫」实测 `--bot-info`、`--list-chats`（16 个群）、`--whoami`（按手机号反查到用户 open_id；按企业邮箱查不到 user_id）；本机发送路径未跑 |
 | `fleet.example.json` | ~~模板~~ | ❌ 已删（D7 之后 `fleet.json` 本身入库，模板没有存在的理由） |
 
@@ -58,7 +58,7 @@ set -a; source infra/fleet/.secrets.env; set +a
 | `ADMIN_TOKEN` | `daily-report.py`、Worker `/admin/*` | 已 `wrangler secret put` |
 | `FLEET_INGEST_URL` | `healthcheck-install.sh`、`daily-report.py` | `https://sub.telloria.com`（D5）。三台节点的 `/etc/fleet/healthcheck.env` 已于 2026-09-05 重装到这个地址 |
 | `FEISHU_APP_ID` / `FEISHU_APP_SECRET` | Worker（`wrangler secret put`，已放）、`feishu-notify.sh`、`daily-report.py --send` | 应用「胖猫」，用户 2026-09-05 指定为主通道。⚠️ Secret 在对话中明文出现过，稳定后重置 |
-| `FEISHU_RECEIVE_ID` / `FEISHU_RECEIVE_ID_TYPE` | Worker（已放）、`daily-report.py --send` | ✅ 用户本人 `open_id`（`--whoami` 按手机号反查）；私聊，不进任何群 |
+| `FEISHU_RECEIVE_ID` / `FEISHU_RECEIVE_ID_TYPE` | Worker（已放）、`daily-report.py --send` | ✅ 2026-12-03 起（用户当日要求）：飞书群「VPN客服」的 `chat_id`，`FEISHU_RECEIVE_ID_TYPE=chat_id`，Worker secret 已同日换好；值不进仓库。⚠️ 日报卡片含节点 IP，群成员都看得到，代码不校验收件会话。此前（2026-09-05 起）是用户本人 `open_id`（`--whoami` 按手机号反查）私聊 |
 | `FEISHU_WEBHOOK_URL` / `FEISHU_WEBHOOK_SECRET` | 备选通道 | 不配也行 |
 
 ---
