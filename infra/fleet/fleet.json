@@ -64,6 +64,7 @@
       "2026-09-05 09:42 CST：vpn-us stop → e2-small → vpn-node-sa → start（停机 50 s）",
       "2026-09-05 09:44–15:17 CST：vpn-jp stop → 网络中断 → 15:17 set vpn-node-sa + start（🔴 约 5.5 h 不可用）",
       "2026-09-05 15:33 CST：+vpn-sg（asia-southeast1-a / e2-small / STANDARD / 34.2.143.75 / vpn-node-sa）",
+      "2026-09-30 CST：内核 6.1.0-53 逐台重启生效（sg→us→jp）；三台开 unattended-upgrades 自动重启（nodes[].auto_reboot_utc，错峰 20 min）；vpn-jp 加 1 GiB swap；exim4 只听 127.0.0.1",
       "2026-10-08 18:53 CST：+vpn-fengrongcheng-sg-iap / vpn-fengrongcheng-sg-reality（Proxy_Skill 建 vpn-fengrongcheng-sg 时一并建，独立 VPC vpn-fengrongcheng-sg，仅 IAP:22 + tcp:443）→ 15 条",
       "2026-11-19 11:17 CST：删 vpn-us2-iap / vpn-us2-reality 与空 VPC vpn-us2（vpn-us2 于 10-24 归档为快照 vpn-us2-archive-20261024 后删机时遗留；快照保留）",
       "2026-11-19 13:2x CST：+vpn-hk（asia-east2-a / e2-small / PREMIUM / 34.96.243.207 / vpn-node-sa；保留地址 vpn-hk-ip）。不新增防火墙规则：443 入向走既有的 vpn-node 标签规则"

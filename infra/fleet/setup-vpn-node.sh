@@ -82,6 +82,12 @@ Unattended-Upgrade::Automatic-Reboot-Time "${AUTO_REBOOT_TIME}";
 APT
 apt-config dump | grep -E 'Automatic-Reboot(-WithUsers|-Time)? '
 if [ "$(date +%Z)" != "UTC" ]; then echo "⚠️ 本机时区是 $(date +%Z) 不是 UTC：重启会落在本地 ${AUTO_REBOOT_TIME}，不是 fleet.json 里的 UTC 时刻"; fi
+# swap 兜底（2026-09-30：vpn-jp e2-micro 无 swap、可用内存 146 MiB）
+if ! swapon --show --noheadings | grep -q .; then
+  fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+echo 'vm.swappiness=10' > /etc/sysctl.d/60-fleet-swap.conf && sysctl -q -p /etc/sysctl.d/60-fleet-swap.conf
 
 say "[3/7] xray（官方安装脚本）+ REALITY 配置"
 if ! command -v xray >/dev/null; then
