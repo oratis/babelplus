@@ -20,12 +20,17 @@
   3. 不下发 GEOIP,CN（roadmap B46：拿不到 MMDB 时整份配置拒绝加载）。国内直连改用 RULE-SET cn-cidr，
      列表由同一个 Worker 自托管（publish-subscription.sh --refresh-cn-cidr），不指 GitHub。
 
+防套娃（2026-12-16）：clash.yaml 的 rules 与 singbox.json 的 route.rules 最前面，把订阅里每个节点的服务器地址
+一律直连。一台设备上叠了两层代理（两个客户端都开 / 路由器 + 设备）时，外层会把内层到节点的连接也送进代理 ——
+12-03 起 HK-Reality 套 JP-SS，vpn-hk / vpn-jp 出网各翻一倍（Proxy_Skill ops/README 2026-12-16 一节）。
+这段由 proxies 的 server 自动生成，换 IP 后重新发布即可；--rules-from 里若带着旧的这一段，会被丢掉重生成。
+
 🔴 clash.yaml / singbox.json 里的订阅 URL 写成 __SUB_BASE__/p/__TOKEN__/…，由 Worker 在下发时按请求替换。
    这样四种产物对所有设备**内容相同**，KV 里只存一份；吊销只删 token，不重发产物。
 🔴 本脚本只把凭据写进产物文件（chmod 600），终端只回显节点数与摘要，不回显任何凭据。
 """
 from __future__ import annotations  # macOS 自带 python3 3.9 也能跑（str | None 注解不求值）
-import argparse, base64, datetime, hashlib, json, os, pathlib, re, sys, urllib.parse
+import argparse, base64, datetime, hashlib, ipaddress, json, os, pathlib, re, sys, urllib.parse
 
 HERE = pathlib.Path(__file__).resolve().parent
 DEFAULT_RULES_FROM = pathlib.Path("/Users/oratis/Documents/Codex/VPN/Proxy_Skill/clash-configs/mac.yaml")
@@ -151,6 +156,10 @@ def extract_rules(path: pathlib.Path | None, geoip_mode: str) -> list[str]:
         if m:
             for line in m.group(1).splitlines():
                 s = line.rstrip()
+                # 统一成两格缩进：KV 里发布过的 clash.yaml 是不缩进的（`- X`），与生成器的 `  - X` 混在一个序列里
+                # YAML 就解析不了（2026-12-16 拿线上 KV 当 --rules-from 时踩到）
+                if s.strip().startswith(("- ", "#")):
+                    s = "  " + s.strip()
                 if not s.strip() or s.strip().startswith("#"):
                     rules.append(s)
                     continue
@@ -169,6 +178,62 @@ def extract_rules(path: pathlib.Path | None, geoip_mode: str) -> list[str]:
             "  - GEOIP,PRIVATE,DIRECT,no-resolve", "  - MATCH,🎯 Final",
         ]
     return rules
+
+
+NO_CHAIN_MARK = "节点服务器地址一律直连"
+NO_CHAIN_END = "节点直连段结束"
+
+
+def server_addresses(proxies: list[dict]) -> list[str]:
+    """订阅里节点的服务器地址（去重、保序）；公告伪节点的 127.0.0.1 不算。
+    CDN 通路（vless_ws_tls）也不算：它的 server 是 Cloudflare 的共享任播地址，同一 IP 上还有成千上万个站点，
+    写成直连会让 sing-box（TUN 拿到的是真实 IP）把这些站点一并直连、被墙的就打不开；而套娃走 CDN 的代价很小。"""
+    seen = []
+    for p in proxies:
+        s = p.get("server")
+        if p.get("kind") == "vless_ws_tls" or not s or s in seen or s in ("127.0.0.1", "localhost"):
+            continue
+        seen.append(s)
+    return seen
+
+
+def ip_version(s: str) -> int:
+    try:
+        return ipaddress.ip_address(s).version
+    except ValueError:
+        return 0  # 域名
+
+
+def clash_no_chain_rules(proxies: list[dict]) -> list[str]:
+    L = [f"  # {NO_CHAIN_MARK}（防套娃，2026-12-16）：设备上叠了两层代理时，外层不再把内层到节点的连接送进代理。",
+         "  # 由 gen-subscription.py 按订阅节点的 server 自动生成，勿手改。"]
+    for s in server_addresses(proxies):
+        v = ip_version(s)
+        if v == 4:
+            L.append(f"  - IP-CIDR,{s}/32,DIRECT,no-resolve")
+        elif v == 6:
+            L.append(f"  - IP-CIDR6,{s}/128,DIRECT,no-resolve")
+        else:
+            L.append(f"  - DOMAIN,{s},DIRECT")
+    return L + [f"  # —— {NO_CHAIN_END} ——"]
+
+
+def drop_old_no_chain(rules: list[str]) -> list[str]:
+    """--rules-from 若是之前生成 / 发布过的 clash.yaml，丢掉其中旧的防套娃段（IP 可能已变），由本次重新生成。
+    只删「开始标记 … 结束标记」之间的行，用户自己写在后面的 DIRECT 规则与注释不受影响。
+    12-16 首发的那版没有结束标记：只删紧跟开始标记、与生成格式逐字相符的说明行和规则行，遇到别的行就停。"""
+    starts = [i for i, r in enumerate(rules) if NO_CHAIN_MARK in r]
+    if not starts:
+        return rules
+    i = starts[0]
+    ends = [j for j in range(i + 1, len(rules)) if NO_CHAIN_END in rules[j]]
+    if ends:
+        return rules[:i] + rules[ends[0] + 1:]
+    gen = re.compile(r"-\s*(IP-CIDR6?,[0-9a-fA-F:.]+/(32|128),DIRECT,no-resolve|DOMAIN,[^,\s]+,DIRECT)")
+    j = i + 1
+    while j < len(rules) and ("由 gen-subscription.py 按订阅节点的 server 自动生成" in rules[j] or gen.fullmatch(rules[j].strip())):
+        j += 1
+    return rules[:i] + rules[j:]
 
 
 def render_clash(fleet: dict, proxies: list[dict], rules: list[str], geoip_mode: str, provider_interval: int) -> str:
@@ -222,7 +287,7 @@ def render_clash(fleet: dict, proxies: list[dict], rules: list[str], geoip_mode:
     L += ['  - name: "🌎 Global"', "    type: select", "    proxies:", '      - "🚀 Proxy"', "      - DIRECT", ""]
     L += ['  - name: "🇨🇳 Direct-CN"', "    type: select", "    proxies:", "      - DIRECT", '      - "🚀 Proxy"', ""]
     L += ['  - name: "🎯 Final"', "    type: select", "    proxies:", '      - "🚀 Proxy"', "      - DIRECT", ""]
-    L += ["rules:"] + rules
+    L += ["rules:"] + clash_no_chain_rules(proxies) + drop_old_no_chain(rules)
     return "\n".join(L).rstrip() + "\n"
 
 # ───────────────────────── sing-box ─────────────────────────
@@ -266,9 +331,18 @@ def render_singbox(proxies: list[dict], geoip_mode: str) -> str:
     ai_out = [t for t in AI_REGIONS if t in region_tags]
     ai_sel = {"type": "selector", "tag": "🤖 AI", "outbounds": ai_out or ["direct"], "default": (ai_out or ["direct"])[0]}
     proxy_sel = {"type": "selector", "tag": "🚀 Proxy", "outbounds": ["⚡ Auto"] + region_tags + ["direct"], "default": "⚡ Auto"}
+    servers = server_addresses(proxies)
+    # 防套娃（2026-12-16）：节点服务器地址一律直连，见文件头。全是域名时不留空的 ip_cidr 规则；
+    # domain 规则只在有域名节点时才加 —— 注意 sing-box 的 TUN 拿到的是 IP，没有 sniff 时 domain 规则匹配不到。
+    ips = [f"{s}/32" if ip_version(s) == 4 else f"{s}/128" for s in servers if ip_version(s)]
+    names = [s for s in servers if not ip_version(s)]
     route_rules = [
         {"protocol": "dns", "action": "hijack-dns"},
         {"ip_is_private": True, "outbound": "direct"},
+    ]
+    route_rules += [{"ip_cidr": ips, "outbound": "direct"}] if ips else []
+    route_rules += [{"domain": names, "outbound": "direct"}] if names else []
+    route_rules += [
         {"domain_suffix": AI_DOMAINS, "outbound": "🤖 AI"},
         {"domain_suffix": [".cn"], "outbound": "direct"},
     ]
