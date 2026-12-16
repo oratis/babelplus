@@ -77,4 +77,4 @@
 - [x] ~~晚高峰复测~~ 已做（§2.3）：高峰时香港同样绕美国。
 - [x] ~~订阅~~ #53 已做：`gen-subscription.py` 不再硬编码区域，HK-HY2 / HK-Reality 已发布（香港出口不得进 `🤖 AI` 及任何可能落到 HK 的组：Anthropic / OpenAI / Gemini 不对香港 IP 服务）。
 - [ ] `NODE_TOKEN_VPN_HK` 只在节点 `/etc/fleet/node-token` 与 KV `tok/node/*`；`.secrets.env` 不在本机，下次跑 `publish-subscription.sh` 前要把它补进去（脚本对缺失的节点 token 会直接退出）。
-- [ ] p0 对齐：asia-east2 子网 flow logs、失联 / CPU 告警扩到 `vpn-hk`。
+- [x] ~~p0 对齐~~：失联 / CPU 告警 12-03 已扩到 `vpn-hk`，单日出网告警 12-16 创建时即含四台；asia-east2 子网 flow logs **刻意不开**（与 `bp-node-hk1` 共用子网），`vpn-hk` 的出网看 Proxy_Skill `ops/gcp/egress-report.py`。
