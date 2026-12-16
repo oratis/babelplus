@@ -7,7 +7,7 @@
     "🔴 status=planned 的节点意味着「此刻不得存在」——verify-isolation.sh 会在它被意外建出来时报红；建成后把 status 改成 running 并填 ip / address_name。",
     "改机型 / 换 IP / 换服务账号 / 加节点：先改这里，再跑 verify-isolation.sh 到绿，再发布订阅。顺序反了脚本会红，这是设计如此（D7，2026-09-05）。",
     "vpn-ops 按 D2（2026-09-05）推迟：Worker 承担聚合与日报，节点互探代替跨节点回打；复审条件见 personal-fleet-runbook §4 代价 5。",
-    "nodes[].auto_reboot_utc：内核更新自动重启的 UTC 时刻 = setup-vpn-node.sh 的必填参数 AUTO_REBOOT_TIME（写进 /etc/apt/apt.conf.d/52fleet-auto-reboot）。各台错开 ≥10 分钟，加节点先在这里挑空档。verify-isolation.sh 不看它（不登节点），节点上的实际值用 apt-config dump | grep Automatic-Reboot 查。截至 2026-12-03，vpn-hk 的 19:15 还没写到节点上（巡检发现该机缺这个文件，补写待批准），落地前它是期望值不是现状。"
+    "nodes[].auto_reboot_utc：内核更新自动重启的 UTC 时刻 = setup-vpn-node.sh 的必填参数 AUTO_REBOOT_TIME（写进 /etc/apt/apt.conf.d/52fleet-auto-reboot）。各台错开 ≥10 分钟，加节点先在这里挑空档。verify-isolation.sh 不看它（不登节点），节点上的实际值用 apt-config dump | grep Automatic-Reboot 查。vpn-hk 的 19:15 于 2026-12-03 07:04 UTC 补写到节点（巡检发现该机缺这个文件），12-10 19:15 UTC 已按此自动重启进 6.1.0-58；四台的节点实值与本字段一致（2026-12-16 核对）。"
   ],
   "updated": "2026-12-03",
   "project": "oratis-491316",
