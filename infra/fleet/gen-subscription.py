@@ -181,15 +181,19 @@ def extract_rules(path: pathlib.Path | None, geoip_mode: str) -> list[str]:
 
 
 NO_CHAIN_MARK = "节点服务器地址一律直连"
+NO_CHAIN_END = "节点直连段结束"
 
 
 def server_addresses(proxies: list[dict]) -> list[str]:
-    """订阅里所有节点的服务器地址（去重、保序）；公告伪节点的 127.0.0.1 不算。"""
+    """订阅里节点的服务器地址（去重、保序）；公告伪节点的 127.0.0.1 不算。
+    CDN 通路（vless_ws_tls）也不算：它的 server 是 Cloudflare 的共享任播地址，同一 IP 上还有成千上万个站点，
+    写成直连会让 sing-box（TUN 拿到的是真实 IP）把这些站点一并直连、被墙的就打不开；而套娃走 CDN 的代价很小。"""
     seen = []
     for p in proxies:
         s = p.get("server")
-        if s and s not in seen and s not in ("127.0.0.1", "localhost"):
-            seen.append(s)
+        if p.get("kind") == "vless_ws_tls" or not s or s in seen or s in ("127.0.0.1", "localhost"):
+            continue
+        seen.append(s)
     return seen
 
 
@@ -211,24 +215,25 @@ def clash_no_chain_rules(proxies: list[dict]) -> list[str]:
             L.append(f"  - IP-CIDR6,{s}/128,DIRECT,no-resolve")
         else:
             L.append(f"  - DOMAIN,{s},DIRECT")
-    return L
+    return L + [f"  # —— {NO_CHAIN_END} ——"]
 
 
 def drop_old_no_chain(rules: list[str]) -> list[str]:
-    """--rules-from 若是之前生成 / 发布过的 clash.yaml，丢掉其中旧的防套娃段（IP 可能已变），由本次重新生成。"""
-    out, skipping = [], False
-    for r in rules:
-        s = r.strip()
-        if NO_CHAIN_MARK in s:
-            skipping = True
-            continue
-        if skipping:
-            body = re.sub(r"^-\s*", "", s)
-            if s.startswith("#") or re.fullmatch(r"(IP-CIDR6?,[0-9a-fA-F:.]+/(32|128),DIRECT,no-resolve|DOMAIN,[^,\s]+,DIRECT)", body):
-                continue
-            skipping = False
-        out.append(r)
-    return out
+    """--rules-from 若是之前生成 / 发布过的 clash.yaml，丢掉其中旧的防套娃段（IP 可能已变），由本次重新生成。
+    只删「开始标记 … 结束标记」之间的行，用户自己写在后面的 DIRECT 规则与注释不受影响。
+    12-16 首发的那版没有结束标记：只删紧跟开始标记、与生成格式逐字相符的说明行和规则行，遇到别的行就停。"""
+    starts = [i for i, r in enumerate(rules) if NO_CHAIN_MARK in r]
+    if not starts:
+        return rules
+    i = starts[0]
+    ends = [j for j in range(i + 1, len(rules)) if NO_CHAIN_END in rules[j]]
+    if ends:
+        return rules[:i] + rules[ends[0] + 1:]
+    gen = re.compile(r"-\s*(IP-CIDR6?,[0-9a-fA-F:.]+/(32|128),DIRECT,no-resolve|DOMAIN,[^,\s]+,DIRECT)")
+    j = i + 1
+    while j < len(rules) and ("由 gen-subscription.py 按订阅节点的 server 自动生成" in rules[j] or gen.fullmatch(rules[j].strip())):
+        j += 1
+    return rules[:i] + rules[j:]
 
 
 def render_clash(fleet: dict, proxies: list[dict], rules: list[str], geoip_mode: str, provider_interval: int) -> str:
@@ -327,16 +332,20 @@ def render_singbox(proxies: list[dict], geoip_mode: str) -> str:
     ai_sel = {"type": "selector", "tag": "🤖 AI", "outbounds": ai_out or ["direct"], "default": (ai_out or ["direct"])[0]}
     proxy_sel = {"type": "selector", "tag": "🚀 Proxy", "outbounds": ["⚡ Auto"] + region_tags + ["direct"], "default": "⚡ Auto"}
     servers = server_addresses(proxies)
+    # 防套娃（2026-12-16）：节点服务器地址一律直连，见文件头。全是域名时不留空的 ip_cidr 规则；
+    # domain 规则只在有域名节点时才加 —— 注意 sing-box 的 TUN 拿到的是 IP，没有 sniff 时 domain 规则匹配不到。
+    ips = [f"{s}/32" if ip_version(s) == 4 else f"{s}/128" for s in servers if ip_version(s)]
+    names = [s for s in servers if not ip_version(s)]
     route_rules = [
         {"protocol": "dns", "action": "hijack-dns"},
         {"ip_is_private": True, "outbound": "direct"},
-        # 防套娃（2026-12-16）：节点服务器地址一律直连，见文件头
-        {"ip_cidr": [f"{s}/32" if ip_version(s) == 4 else f"{s}/128" for s in servers if ip_version(s)], "outbound": "direct"},
+    ]
+    route_rules += [{"ip_cidr": ips, "outbound": "direct"}] if ips else []
+    route_rules += [{"domain": names, "outbound": "direct"}] if names else []
+    route_rules += [
         {"domain_suffix": AI_DOMAINS, "outbound": "🤖 AI"},
         {"domain_suffix": [".cn"], "outbound": "direct"},
     ]
-    if any(not ip_version(s) for s in servers):
-        route_rules.insert(3, {"domain": [s for s in servers if not ip_version(s)], "outbound": "direct"})
     rule_set = []
     if geoip_mode == "ruleset":
         rule_set.append({"tag": "cn-cidr", "type": "remote", "format": "source", "url": "__SUB_BASE__/p/__TOKEN__/cn-cidr.json",
