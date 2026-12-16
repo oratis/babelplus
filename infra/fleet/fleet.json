@@ -8,7 +8,7 @@
     "改机型 / 换 IP / 换服务账号 / 加节点：先改这里，再跑 verify-isolation.sh 到绿，再发布订阅。顺序反了脚本会红，这是设计如此（D7，2026-09-05）。",
     "vpn-ops 按 D2（2026-09-05）推迟：Worker 承担聚合与日报，节点互探代替跨节点回打；复审条件见 personal-fleet-runbook §4 代价 5。"
   ],
-  "updated": "2026-11-19",
+  "updated": "2026-11-28",
   "project": "oratis-491316",
   "fleet_name": "vpn-fleet",
   "budget": {
@@ -244,8 +244,8 @@
       "machine_type": "e2-small",
       "network_tier": "STANDARD",
       "network": "vpn-fengrongcheng-sg",
-      "ip": "35.213.130.41",
-      "address_name": "vpn-fengrongcheng-sg-ip",
+      "ip": "34.2.31.22",
+      "address_name": "vpn-fengrongcheng-sg-ip-20261127",
       "tags": [
         "vpn-fengrongcheng-sg"
       ],
@@ -267,7 +267,7 @@
           "sort": 10
         }
       ],
-      "_note": "2026-10-08 在 Proxy_Skill 为 fengrongcheng 新建的独享节点；2026-10-10 用户要求仅纳入 fleet 日报。独立 VPC/网络标签、无服务账号；保留现状。Xray 为 warning 日志，闲置/零日志不构成封锁证据。公网 IP 采样为服务器出口，不代表目标 Mac mini 全链路验证。"
+      "_note": "2026-10-08 在 Proxy_Skill 为 fengrongcheng 新建的独享节点；2026-10-10 用户要求仅纳入 fleet 日报。独立 VPC/网络标签、无服务账号；保留现状。Xray 为 warning 日志，闲置/零日志不构成封锁证据。公网 IP 采样为服务器出口，不代表目标 Mac mini 全链路验证。2026-11-27 18:05 CST 换 IP：35.213.130.41（vpn-fengrongcheng-sg-ip，已摘下、仍 RESERVED 计费，待确认无设备使用后释放）→ 34.2.31.22（vpn-fengrongcheng-sg-ip-20261127）。换 IP 前一小时旧地址仍有来自国内移动 / 联通出口的成功连接（xray 日志），11-20 起约一周无连接的主因在客户端：Clash TUN 的 4 条手动 route-address 让本机报 network is unreachable，用户侧移除后恢复。那一周日报始终绿（邻居回打在境外、idle_block_check=false），唯一信号是 443 est 0。"
     }
   ],
   "deferred": [
